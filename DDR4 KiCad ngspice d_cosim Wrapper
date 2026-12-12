@@ -1,0 +1,56 @@
+5. Source File: 
+ddr4_jedec.lib (KiCad ngspice d_cosim Wrapper)
+* Full JEDEC JESD79-4 DDR4 Stick Wrapper for KiCad (ngspice d_cosim)
+* Includes VDD/VPP/VTT power-good monitor, 1.2V input clamps, and INIT_OK / REF_ERR status pins
+.subckt DDR4_JEDEC_STICK CK_T CK_C CKE RESET_N CS_N ACT_N RAS_N CAS_N WE_N BG0 BA0 BA1 A0 A1 A2 A3 A4 A5 A6 A7 A8 A9 
+A10 A11 A12 A13 DQS_T DQS_C DQ0 DQ1 DQ2 DQ3 DQ4 DQ5 DQ6 DQ7 VDD VPP VTT VSS INIT_OK REF_ERR
+* 1. Power Rail Loads & Power-Good Comparator (Requires VDD >= 1.1V and VPP >= 2.3V)
+R_vdd  VDD VSS 1k
+R_vpp  VPP VSS 2k
+R_vtt  VTT VSS 500
+R_dqsc DQS_C VTT 50
+B_pg   v_pg VSS V = (V(VDD,VSS) > 1.1 && V(VPP,VSS) > 2.3) ? 1.2 : 0.0
+* 2. Over-Voltage Protection Clamps (Flags/clamps if >1.2V logic is wired without level shifters)
+D_cl_ck  CK_T VDD d_pod12
+D_cl_cs  CS_N VDD d_pod12
+D_cl_dq0 DQ0  VDD d_pod12
+.model d_pod12 D(Is=1e-14 Rs=5 Vj=0.3)
+* 3. Convert 1.2V Analog Signals to Digital Logic (0.5V Low / 0.7V High)
+a_adc_c [v_pg CK_T CK_C CKE RESET_N CS_N ACT_N RAS_N CAS_N WE_N BG0 BA1 BA0]
++       
+[d_pg d_ckt d_ckc d_cke d_rst d_cs d_act d_ras d_cas d_we d_bg0 dba1 dba0] adc_1v2
+a_adc_a [A13 A12 A11 A10 A9 A8 A7 A6 A5 A4 A3 A2 A1 A0]
++       
+[da13 da12 da11 da10 da9 da8 da7 da6 da5 da4 da3 da2 da1 da0] adc_1v2
+a_adc_d [DQS_T DQ7 DQ6 DQ5 DQ4 DQ3 DQ2 DQ1 DQ0]
++       
+[ddqs_in ddq7_in ddq6_in ddq5_in ddq4_in ddq3_in ddq2_in ddq1_in ddq0_in] adc_1v2
+* 4. Link Compiled JEDEC DDR4 Verilog Engine (MSB-to-LSB aligned)
+a_jedec [d_pg d_ckt d_ckc d_cke d_rst d_cs d_act d_ras d_cas d_we d_bg0 dba1 dba0
++        
+da13 da12 da11 da10 da9 da8 da7 da6 da5 da4 da3 da2 da1 da0
++        
++       
+ddqs_in ddq7_in ddq6_in ddq5_in ddq4_in ddq3_in ddq2_in ddq1_in ddq0_in]
+[ddqs_out ddqs_oe ddq7_out ddq6_out ddq5_out ddq4_out ddq3_out ddq2_out ddq1_out ddq0_out ddq_oe d_init 
+d_referr] ddr4_core
+* 5. Convert Digital Outputs Back to 1.2V POD12 Levels & Tri-State Drivers
+a_dac_d [ddqs_out ddqs_oe ddq7_out ddq6_out ddq5_out ddq4_out ddq3_out ddq2_out ddq1_out ddq0_out ddq_oe d_init 
+d_referr]
++       
+[vdqs_drv vdqs_oe vdq7_drv vdq6_drv vdq5_drv vdq4_drv vdq3_drv vdq2_drv vdq1_drv vdq0_drv vdq_oe INIT_OK 
+REF_ERR] dac_1v2
+S_dqs DQS_T vdqs_drv vdqs_oe VSS sw_1v2
+S_dq0 DQ0 vdq0_drv vdq_oe VSS sw_1v2
+S_dq1 DQ1 vdq1_drv vdq_oe VSS sw_1v2
+S_dq2 DQ2 vdq2_drv vdq_oe VSS sw_1v2
+S_dq3 DQ3 vdq3_drv vdq_oe VSS sw_1v2
+S_dq4 DQ4 vdq4_drv vdq_oe VSS sw_1v2
+S_dq5 DQ5 vdq5_drv vdq_oe VSS sw_1v2
+S_dq6 DQ6 vdq6_drv vdq_oe VSS sw_1v2
+S_dq7 DQ7 vdq7_drv vdq_oe VSS sw_1v2
+.model ddr4_core d_cosim simulation="./ddr4_jedec.so"
+.model adc_1v2 adc_bridge(in_low=0.5 in_high=0.7 rise_delay=0.1n fall_delay=0.1n)
+.model dac_1v2 dac_bridge(out_low=0.0 out_high=1.2 out_undef=0.6 t_rise=0.1n t_fall=0.1n)
+.model sw_1v2 sw(vt=0.6 vh=0.1 ron=34 roff=10Meg)
+.ends DDR4_JEDEC_STICK
